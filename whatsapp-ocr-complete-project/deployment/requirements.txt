@@ -1,0 +1,19 @@
+# Core dependencies for invoice processing
+flask==3.0.0
+python-dotenv==1.0.0
+
+# OCR and PDF processing
+pytesseract==0.3.10
+pdf2image==1.16.3
+pdfplumber==0.10.3
+pypdf==3.17.4
+Pillow==10.1.0
+
+# SAP HANA database connection
+hdbcli==2.19.21
+
+# HTTP requests (for WhatsApp API)
+requests==2.31.0
+
+# Additional utilities
+python-dateutil==2.8.2

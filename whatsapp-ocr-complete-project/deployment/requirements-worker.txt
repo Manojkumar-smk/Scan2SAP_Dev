@@ -1,0 +1,14 @@
+# Worker Service Requirements
+
+# Redis and RQ
+redis==5.0.1
+rq==1.15.1
+
+# HTTP requests
+requests==2.31.0
+
+# SAP HANA database
+hdbcli==2.19.21
+
+# Utilities
+python-dotenv==1.0.0

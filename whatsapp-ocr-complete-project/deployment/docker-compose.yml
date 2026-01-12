@@ -1,0 +1,148 @@
+version: '3.8'
+
+services:
+  # Redis - Queue backend
+  redis:
+    image: redis:7-alpine
+    container_name: invoice-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    networks:
+      - invoice-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # Redis Commander - Redis GUI (optional, for development)
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: invoice-redis-commander
+    ports:
+      - "8081:8081"
+    environment:
+      - REDIS_HOSTS=local:redis:6379
+    networks:
+      - invoice-network
+    depends_on:
+      - redis
+    profiles:
+      - dev  # Only starts with --profile dev
+
+  # Webhook Service (Producer)
+  webhook:
+    build:
+      context: .
+      dockerfile: Dockerfile.webhook
+    container_name: invoice-webhook
+    ports:
+      - "8080:8080"
+    environment:
+      # Redis
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=
+      - QUEUE_NAME=invoice-jobs
+      
+      # WhatsApp API
+      - WHATSAPP_API_TOKEN=${WHATSAPP_API_TOKEN}
+      - WHATSAPP_PHONE_NUMBER_ID=${WHATSAPP_PHONE_NUMBER_ID}
+      - WHATSAPP_VERIFY_TOKEN=${WHATSAPP_VERIFY_TOKEN}
+      
+      # OCR Service
+      - OCR_SERVICE_URL=${OCR_SERVICE_URL:-http://ocr-service:8082}
+      
+      # SAP HANA (if needed for health checks)
+      - SAP_HANA_HOST=${SAP_HANA_HOST}
+      - SAP_HANA_PORT=${SAP_HANA_PORT:-30015}
+      
+      # Flask
+      - FLASK_ENV=development
+      - PORT=8080
+    volumes:
+      - ./:/app
+    networks:
+      - invoice-network
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    command: python producer.py
+
+  # Worker Service (Consumer)
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    container_name: invoice-worker
+    environment:
+      # Redis
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=
+      - QUEUE_NAME=invoice-jobs
+      
+      # Job settings
+      - JOB_TIMEOUT=300
+      - JOB_MAX_RETRIES=3
+      - JOB_RETRY_DELAY=60
+      - JOB_RESULT_TTL=3600
+      - JOB_FAILURE_TTL=86400
+      
+      # WhatsApp API
+      - WHATSAPP_API_TOKEN=${WHATSAPP_API_TOKEN}
+      - WHATSAPP_PHONE_NUMBER_ID=${WHATSAPP_PHONE_NUMBER_ID}
+      
+      # OCR Service
+      - OCR_SERVICE_URL=${OCR_SERVICE_URL:-http://ocr-service:8082}
+      
+      # SAP HANA
+      - SAP_HANA_HOST=${SAP_HANA_HOST}
+      - SAP_HANA_PORT=${SAP_HANA_PORT:-30015}
+      - SAP_HANA_USER=${SAP_HANA_USER}
+      - SAP_HANA_PASSWORD=${SAP_HANA_PASSWORD}
+    volumes:
+      - ./:/app
+      - worker-logs:/app/logs
+    networks:
+      - invoice-network
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    command: python worker.py start
+    # Scale workers: docker-compose up --scale worker=3
+
+  # OCR Service (Optional - if running locally)
+  ocr-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.ocr
+    container_name: invoice-ocr
+    ports:
+      - "8082:8080"
+    environment:
+      - PORT=8080
+      - PAID_OCR_PROVIDER=${PAID_OCR_PROVIDER:-none}
+      - GCP_PROJECT_ID=${GCP_PROJECT_ID}
+      - GCP_PROCESSOR_ID=${GCP_PROCESSOR_ID}
+      - AZURE_ENDPOINT=${AZURE_ENDPOINT}
+      - AZURE_API_KEY=${AZURE_API_KEY}
+    networks:
+      - invoice-network
+    restart: unless-stopped
+    profiles:
+      - ocr  # Only starts with --profile ocr
+
+networks:
+  invoice-network:
+    driver: bridge
+
+volumes:
+  redis-data:
+  worker-logs:

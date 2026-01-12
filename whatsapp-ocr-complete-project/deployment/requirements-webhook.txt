@@ -1,0 +1,18 @@
+# Webhook Service Requirements
+
+# Web framework
+flask==3.0.0
+gunicorn==21.2.0
+
+# Redis and RQ
+redis==5.0.1
+rq==1.15.1
+
+# HTTP requests
+requests==2.31.0
+
+# SAP HANA (for health checks)
+hdbcli==2.19.21
+
+# Utilities
+python-dotenv==1.0.0
